@@ -1,0 +1,528 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 LaLuneDeIdees
+% Full license text: LICENSE (repository root).
+
+% Node graph editor guide (English). Align UI terms with i18n.py ("en").
+% Build: pdflatex -interaction=nonstopmode nodes_en.tex (from doc/)
+% Screenshots: figures/ — see figures/README.txt
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{geometry}
+\geometry{margin=2.2cm}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\setlist[description]{style=nextline}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{tabularx}
+
+% \ScreenshotFig[width fraction]{filename}{caption}{label}
+% Place files in doc/figures/ (see figures/README.txt). Missing file: placeholder box.
+\newcommand{\ScreenshotFig}[4][0.92]{%
+  \begin{figure}[htbp]
+  \centering
+  \IfFileExists{figures/#2}{%
+    \includegraphics[width=#1\linewidth]{figures/#2}%
+  }{%
+    \fbox{\begin{minipage}[c][4.8cm][c]{#1\linewidth}\centering
+    \textit{Screenshot placeholder.}\\[0.45em]
+    {\ttfamily figures/#2}\\[0.45em]
+    {\small PNG, JPG, or PDF}\vspace{0.5em}
+    \end{minipage}}%
+  }%
+  \caption{#3}%
+  \label{fig:#4}%
+  \end{figure}%
+}
+
+\title{How the graph editor works\\{\large A detailed guide for newcomers}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This guide is for readers who are \textbf{not} expected to know programming, college-level math, or jargon like ``graph node.'' We describe the app in plain steps: what you see on screen, what it means to connect two blocks with an arrow, how a ``sprinkle of points'' differs from a ``grid image,'' and what each block type is for. At the end there is a short glossary of words used in the UI.
+\end{abstract}
+
+\tableofcontents
+
+\section*{How to read this guide}
+\addcontentsline{toc}{section}{How to read this guide}
+
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=2.75em, labelsep=0.5em]
+  \item If you feel lost, read \textbf{Two kinds of ``cargo''} and \textbf{When things run: timer and trigger} first---without those, arrows are easy to mix up.
+  \item \textbf{Tips and recommended practices} starts with common problems, then how to work with your graph comfortably.
+  \item \textbf{Block reference} works like a dictionary: find the type by the name shown in the app (e.g.\ \emph{Timer}, \emph{Hist}).
+  \item At the end, keep the \textbf{arrow cheat sheet} and \textbf{glossary} handy until it sticks.
+\end{enumerate}
+
+\newpage
+
+\section{What this program is for and what you are actually doing}
+
+\textbf{What it is for.}\quad
+The application (the project also calls it \emph{FractoSketch}) is meant for \textbf{decorative and fractal-style pictures}: patterns and abstractions built when thousands of points are transformed by formulas, mixed with randomness or the shapes of a photo, then folded into a bright \textbf{density map} or stacked layers like in an image editor. You do not need fractal mathematics---connect blocks and tweak parameters until you like the image. You can preview the result and \textbf{save to a file} for print, social media, or further editing.
+
+\textbf{How it differs from ordinary drawing.}\quad
+You do not paint every stroke by hand: you set \emph{rules} and \emph{rhythm} (where points come from, how they are warped, how often the image updates), and the pattern \textbf{grows} from those rules. It is closer to experimenting with form than to copying from life.
+
+\textbf{Why the interface is a block graph.}\quad
+The chain of transforms is long: point sources, several warps, histogram, color, layers. If everything hid in one settings dialog, you would not see \emph{what} drives \emph{what}. On the graph canvas you see \textbf{the full data path}: where points or images came from, where they go, and which blocks you can bypass or reorder. That makes learning easier, helps debug ``where did my layer go,'' and lets you reuse pieces you already understand.
+
+\textbf{Everyday picture: a factory---and what ``graph'' means.}\quad
+Think of a small \textbf{factory that processes images and points}. Each block on the canvas is a machine with inputs and outputs; arrows are pipes between them. The app runs data through the layout again and again: something arrives at an input---the machine does its job---the result flows onward. \textbf{That layout} is what the UI and this guide call a \textbf{graph}: the squares are \textbf{nodes} (blocks, ``machines''), the lines between them are \textbf{links} or \textbf{edges} (where data goes step by step). Here ``graph'' is \emph{not} a function plot or an Excel chart---it is simply \emph{nodes and arrows} carrying processing.
+
+A typical chain looks like: \textbf{random or image-based points} $\to$ \textbf{coordinate warping} (including fractal-flavoured maps) $\to$ \textbf{binning where points land} (a heat map) $\to$ \textbf{on-screen display}, \textbf{color tweaks}, \textbf{merging layers}, or \textbf{saving to file}. Other workflows exist; this sets the usual rhythm.
+
+You do not need to know \emph{how} the code works inside. It is enough to know \textbf{what} goes into each block, \textbf{what} to expect on the output, and \textbf{when} the block should act (immediately, on a timer, or on a separate ``now'' signal).
+
+\section{What is where on screen}
+
+\begin{description}
+  \item[Large canvas (middle or side): the ``graph''.] Here are the block squares and the lines between them---your factory layout. Names like \emph{Timer}, \emph{Hist} appear on blocks or in the add-node menus---those are machine types.
+  \item[Narrow panel on the left: ``preview''.] The result is drawn here when it is already an \textbf{image} (not just raw numbers). You can zoom and pan with the wheel and middle mouse button.
+  \item[Parameters panel.] When one block is selected, fields appear on the right (or nearby): numbers, checkboxes, lists. These are settings for \textbf{that} machine. Often you can adjust the same values with the mouse on the preview---see the gizmo section.
+  \item[Status bar at the bottom.] On one side: \textbf{engine state} (running, paused, subprocess, etc.). On the other: a \textbf{load summary} for the last second. In the English UI it starts with ``\textbf{Peak 1s} --- \textbf{tick}: \ldots{} ms | \textbf{process calls/tick}: \ldots{} | \textbf{point rows (queued)}: \ldots{}'' That is: worst-case time for one engine sweep; how many node \texttt{process} calls ran in that sweep; how many point rows are waiting in input queues. Rising delay and queues mean the graph cannot keep up: preview may stutter and packets may be dropped (see Queues). Watching this bar while you add nodes, enlarge batches, or raise the timer rate is \textbf{part of designing graphs}, not only ``emergency debugging.''
+\end{description}
+
+\ScreenshotFig{fig-01-window-overview.png}{Main window: graph canvas, preview, and parameters panel (example).}{window-overview}
+
+\section{The graph in plain words: blocks, arrows, queues}
+
+\subsection{Block (node)}
+
+Each block accepts data on \textbf{inputs} (dots on the block edge) and sends data on \textbf{outputs}. The \textbf{Timer} block has one output and no inputs: it generates signals by itself. \textbf{Image save} is the opposite---one input, no output: the image goes to disk.
+
+\subsection{Arrow (link)}
+
+An arrow means: ``everything that leaves this output is queued on this input.'' A wrong arrow (e.g.\ image into a points-only handler) will not work as expected---more below.
+
+\ScreenshotFig[0.88]{fig-02-graph-edges.png}{Part of a graph: blocks and port connections.}{graph-edges}
+
+\subsection{Queues and overload}
+
+Picture a basket at a machine's input. If the previous machine throws in packages \textbf{faster} than the next one can unpack them, the basket has a limited size---some packages may be \textbf{dropped}. In practice: timer too fast + heavy chain = jerky preview or lost frames. \textbf{Mitigations:} lower timer rate, send smaller batches, or insert \textbf{Sample on trigger} to snapshot less often.
+
+\subsection{Memory inside blocks}
+
+Some blocks \textbf{remember} the past: the histogram accumulates point traces, image merge keeps the last frame from each input, brushes remember strokes. When you \textbf{save the project to a file}, that memory is usually stored with the layout---reopening the file does not always mean a blank slate.
+
+\section{Two kinds of ``cargo'': points and grid image}
+
+This distinction matters most for correct arrows.
+
+\begin{quote}\small
+\textbf{Main rule in practice.}\quad
+\textbf{Points} usually flow from noise and transforms \textbf{up to the histogram}. The \textbf{Histogram} block \emph{turns} a point cloud into a \textbf{grid image}; after that you connect \textbf{image} blocks (display, color, layers, file). You can also go \textbf{back}: the \textbf{image point sampler} turns an image into a point cloud again---see the next subsection.
+\end{quote}
+
+\subsection{Point stream (cloud)}
+
+\textbf{What it is.} Many small objects. Each has at least a position on the plane: ``where the point sits on the sheet.'' Often there is also \textbf{color} (RGB numbers)---like in an image editor.
+
+\textbf{Analogy.} Like a handful coloured sand: each grain is a point; you can toss it, ``blow'' it with a formula, then \textbf{shake it onto paper} where it leaves marks (the histogram does this).
+
+\textbf{Which blocks use points.} Noise source, image point sampler, Affine, Math transform, RandomRouter, PointWarp; then the histogram \textbf{converts} points to an image.
+
+\subsection{Image tied to ``world space''}
+
+\textbf{What it is.} A rectangular \textbf{grid of cells} on the plane. The grid has a rectangle in ``world'' space: horizontal and vertical extent. Each cell can hold grey or colour; \textbf{opacity} often describes how ``holey'' the cell is for layers underneath.
+
+\textbf{Analogy.} Like mosaic tiles on a table: each tile sits at a coordinate, not ``row 10 in the file.''
+
+\textbf{$Y$ axis.} In this app's world, ``up'' is like school geometry, not like a top-to-bottom PNG file. The program flips loaded images where needed so you are not confused.
+
+\textbf{Which blocks use this image.} Display, ImageProcess, ImageMerge, AlphaBrush, ImageSave.
+
+\subsection{Two ``worlds'' and switching between them}
+
+Think of \textbf{two conveyor belts}. On one you handle a \textbf{point cloud}: spawn, shift, warp with formulas. On the other you handle a \textbf{ready image} on a grid: brightness, layers, opacity, save to disk---like familiar photo work.
+
+\textbf{Points to image:} usually the \textbf{histogram}---like sand shaken onto paper you get one coherent \textbf{grid image}.
+
+\textbf{Image back to points:} the \textbf{image point sampler} (add menu: \emph{Add image point sampler}). In plain words: it \textbf{looks} at the image and, on each trigger step, emits a batch of new points, favouring \textbf{bright} or \textbf{opaque} spots. That is a \emph{new} cloud, not the same grains as before the histogram---but you can wire it again into Affine, Math, and the rest of the point pipeline.
+
+You have \textbf{two transform domains} (points and image) and can \textbf{switch}: e.g.\ build a density map, tweak it like a photo, sample points again, run another warp. The important part is the \emph{data type} of the arrow: you still cannot feed a raw image into a points-only block without a bridge (histogram or image point sampler).
+
+\section{When things run: timer and trigger}
+
+The examples below often use the \textbf{Timer} as a ``metronome.'' Remember: the \textbf{``now'' signal on a trigger input can come from more than the timer}---see the second subsection.
+
+\subsection{Timer}
+
+It is a metronome: it sends short ``tick'' packets on its output at a set rate. Connect it to a block's \textbf{trigger} input when that block should follow a rhythm---for example new random points every tick, or the histogram \textbf{refreshing the preview image}. The timer is the clearest way to set rhythm; you can also attach \textbf{another output} to the same trigger (below).
+
+\subsection{Trigger input on other blocks}
+
+The idea: ``do your main work \textbf{at the moment of the signal}.'' The histogram may ingest points continuously, but it emits the \textbf{finished image} when a trigger arrives---so preview updates in step instead of thousands of times per second with different results.
+
+\textbf{Where the signal can come from.}\quad
+For the program a trigger is not a special data type: it is \textbf{any packet} that arrives on the \emph{trigger} port. The timer can send it, but you can run an arrow from \textbf{any other output}---noise, histogram, \emph{Identity}, image processing---it does not matter \emph{what} is inside the packet (points, image, empty). For triggering, the node usually cares only that \textbf{something arrived}. Each new packet is another ``now''; a fast stream feels like a very fast timer. That lets one step follow \textbf{another node} instead of only the clock.
+
+\subsection{Sample on trigger}
+
+Remembers the last value on the ordinary input and, \textbf{on a trigger}, sends a copy to the output. Analogy: you put the latest photo on the table; on a clap you show guests exactly that photo, even if something newer arrived since.
+
+\ScreenshotFig[0.85]{fig-03-timer-fanout.png}{Example: one timer output drives several trigger inputs (fan-out).}{timer-fanout}
+
+\section{Tips and recommended practices}
+
+\subsection{Common issues}
+
+\begin{itemize}
+  \item \textbf{Everything is slow or flickers wrong.} Timer too fast or batches too large. Slow the timer or reduce \textbf{batch size} (often labelled ``batch'' in the UI---same idea).
+  \item \textbf{Expected many histogram images in one instant.} In one engine pass the histogram may output only one result per burst of triggers---that is normal.
+  \item \textbf{Changed histogram region or bin count.} Accumulated point ``dust'' is often \textbf{cleared}. Set the frame first, then run a long fill.
+  \item \textbf{Image merge shows only one layer.} The block remembers the last frame from \textbf{each} input. Until something reaches the second input, there is no top layer.
+  \item \textbf{Saving to file.} Set the path and enable save-once---on the next processing step the file writes and the flag usually clears; otherwise you may overwrite every frame.
+  \item \textbf{Arrow ``does nothing''.} Check you are not sending an \textbf{image} into a block that expects \textbf{points}, or the reverse. Use the cheat sheet at the end.
+\end{itemize}
+
+\subsection{Recommended practices}
+
+\begin{itemize}
+  \item \textbf{Save the project before big edits.} Histogram, brushes, and merge have \emph{memory}: changing frame, bin counts, or reopening files may wipe what you built. A checkpoint save protects you.
+  \item \textbf{Frame and resolution first, then long runs.} Set the histogram blue region (and \texttt{x\_bins}/\texttt{y\_bins} if needed), make sure the picture fits, then enable a long timer session---otherwise you restart accumulation from scratch.
+  \item \textbf{Add complexity one link at a time.} Master ``timer $\to$ noise $\to$ Math $\to$ histogram $\to$ Display,'' then add colour, a second layer, file save. Easier to see which block surprised you.
+  \item \textbf{Split forks with Identity.} One output can fan out to many inputs; Identity keeps parallel branches readable.
+  \item \textbf{Match timer rhythm to the task.} Fast ticks for lively motion and fast feedback; slower for heavy grids and large batches. You can separately tune how often the histogram preview triggers vs how often noise fires---same timer fan-out or different settings.
+  \item \textbf{While tuning the point pipeline, temporarily lower histogram \texttt{decay}.} While you adjust Affine, Math, and upstream nodes, strong accumulation on \textbf{Hist} can hide \emph{what} the last tweak did. Try \textbf{\texttt{decay} = 0.9}: each new batch slightly \emph{forgets} the past (see the \texttt{decay} entry in the Hist reference), so preview tracks the current stream faster. When done, move \texttt{decay} toward \textbf{1.0} if you want a dense, stable trace without fast fade-out.
+  \item \textbf{Preview: pan/zoom first, then gizmo.} Wheel and middle button find a comfortable view; then drag handles---fewer misses.
+  \item \textbf{Export.} Use a dedicated folder; use meaningful filenames.
+  \item \textbf{If you need speed, reduce load.} Fewer histogram or brush cells, smaller batches, lower timer rate---usually steadier than ``everything maxed.''
+  \item \textbf{Watch the status bar.} When you change the graph, see how \textbf{tick} time, process count, and \textbf{queued point rows} react---you learn the chain's ``weight'' before preview falls behind. Compare numbers before and after a change.
+\end{itemize}
+
+\subsection{Random parameters for Affine and Math}
+\label{sec:random-affine-math}
+
+Sometimes it is faster to roll random numbers and see the preview react than to dial every field.
+
+\begin{itemize}
+  \item \textbf{How.} \textbf{Select} one or more \textbf{Affine} and/or \textbf{Math} blocks on the graph. \textbf{Right-click} empty canvas \textbf{or} a selected block and choose \textbf{``Random parameters (affine \& math mode)''}---same string as \texttt{ctx\_affine\_random\_params} in \texttt{i18n.py} (English).
+  \item \textbf{Affine.} Fields \textbf{a, b, c, d, tx, ty} get independent uniform random values in $[\,{-1}, 1\,]$. \textbf{tint color} and \textbf{tint amount} are untouched---adjust those separately if needed.
+  \item \textbf{Math.} A random \textbf{mode} is picked from the list. \textbf{eps} is not changed.
+  \item \textbf{Several nodes.} Every selected Affine/Math in the selection is updated---handy for parallel branches.
+  \item \textbf{Caveat.} Results can be extreme. Use \textbf{undo} and project saves to keep winners.
+\end{itemize}
+
+\subsection{Undo history limits}
+\label{sec:undo-limits}
+
+\textbf{Where.}\quad Menu \textbf{Settings} $\to$ \textbf{Undo history limits\ldots} The dialog shows a short hint and two fields.
+
+\textbf{Fields (plain language).}
+\begin{itemize}
+  \item \textbf{Max undo steps.} How many graph \emph{snapshots} to keep in the stack. One step is what you roll back with one \textbf{Undo} (e.g.\ \textbf{Ctrl+Z} in \textbf{Help} $\to$ \textbf{Keyboard shortcuts}). \textbf{0} means \textbf{no limit} on step count until the other limit or RAM stops you.
+  \item \textbf{Max undo memory (MiB).} Approximate \textbf{total size} of snapshots after serialization (JSON-like data). \textbf{0} means \textbf{no limit} on size. Oldest snapshots drop first when trimming.
+\end{itemize}
+
+Both limits apply \textbf{together}: the stack is trimmed so neither is exceeded. After \textbf{OK}, the current stack is trimmed immediately.
+
+\textbf{Disk and RAM.}\quad Limits and \textbf{undo/redo history} are stored \textbf{in the graph file} when you save, not in the global \texttt{settings.json}. Deeper history and larger snapshots mean a \textbf{heavier} \texttt{.json} on disk. While the window is open, undo/redo stacks live in \textbf{RAM}; unlimited history on huge graphs can hurt a modest machine.
+
+\textbf{Saving memory and space.}
+\begin{itemize}
+  \item On a modest PC or a \textbf{very large} graph, set \textbf{moderate} caps---e.g.\ on the order of \textbf{50--100} steps and \textbf{32--128}~MiB; tune to file size and responsiveness.
+  \item If a saved project \textbf{ballooned}, lower one or both limits, confirm, and \textbf{resave}; the tail of old history is cut but the current state remains.
+  \item For \textbf{small} sketches you may leave \textbf{0 and 0} if file growth is acceptable.
+  \item Long undo is \textbf{not} a backup strategy: still save copies under new names when it matters.
+\end{itemize}
+
+\section{Preview: gizmos and mouse}
+\label{sec:preview-gizmos}
+
+\textbf{Gizmos} are coloured handles overlaid on the left preview. They appear when \textbf{one suitable} block is selected while you look at the preview.
+
+\textbf{Pan and zoom.} Middle mouse drags the ``camera.'' Wheel zooms. This does \textbf{not} change block parameters---only your view.
+
+\begin{center}\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Goal} & \textbf{Action} \\
+\hline
+pan view without moving art & hold \textbf{middle button} and drag \\
+\hline
+zoom in / out & \textbf{wheel} over preview \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Image frame: move, rotate, scale (Affine, Display)}
+
+The preview shows a \textbf{yellow dot}---corner where the image ``grows from''; \textbf{red} and \textbf{green} lines---side directions and lengths (two sides of a sheet on a table); and a parallelogram outline---the sheet after skew.
+
+\textbf{No modifier:} drag the end of a red or green line---skew and scale along that side.
+
+\textbf{Shift held:} drag the same handle---\textbf{rotate} around the yellow dot.
+
+\textbf{Ctrl or Cmd (Mac):} drag---\textbf{uniform scale} from the yellow corner.
+
+\textbf{Yellow dot:} drag to move the whole sheet.
+
+Parameter numbers update live; one drag gesture is usually one undo step.
+
+\ScreenshotFig{fig-04-gizmo-affine.png}{Preview: yellow corner, red and green sides (Affine or Display).}{gizmo-affine}
+
+\subsection{Two handle sets for merge (ImageMerge)}
+
+\textbf{Two} parallelograms in different hues: cooler---bottom layer (A), warmer---top (B). Same rules as above. A shared \textbf{blue frame} is the region for the combined grid.
+
+\ScreenshotFig[0.9]{fig-06-gizmo-merge.png}{ImageMerge on preview: layers A and B and the shared output region.}{gizmo-merge}
+
+\subsection{Blue region frame}
+
+For histogram, image point sampler, merge, PointWarp, and AlphaBrush a rectangle is drawn: \textbf{edge midpoints} resize one side; \textbf{corners} resize two sides; \textbf{inside} (not on a handle) moves the whole frame.
+
+For \textbf{PointWarp} and \textbf{AlphaBrush}, \textbf{brush} works inside the frame---move the frame by edges and corners, not empty interior.
+
+\ScreenshotFig{fig-05-gizmo-blue-frame.png}{Blue region on preview (histogram, image point sampler, etc.).}{gizmo-blue-frame}
+
+\subsection{Brush (PointWarp and AlphaBrush)}
+
+\textbf{Point warp:} inside the frame, left and right buttons do different brush actions (depends on brush type in parameters). If you hit a frame marker, the frame moves first.
+
+\textbf{Alpha brush:} similar; which button increases transparency---see \texttt{lmb\_more\_transparent}.
+
+\textbf{Deformation grid} on preview is a visual hint only---you cannot drag the grid lines.
+
+\subsection{What you see when a block is selected}
+
+Affine or Display---image frame handles. Merge---two layer frames plus shared region. Histogram or sampler---mostly the blue frame. Point warp or alpha brush---frame edges plus painting inside.
+
+\section{Block reference}
+
+For each type: \textbf{in one sentence}, then details; parameters as \emph{panel label --- meaning}.
+
+\subsection{Timer}
+
+\textbf{One-liner.} Metronome that nudges the rest of the chain on a schedule.
+
+\textbf{Details.} Short pulses on the output at a set rate (\textbf{active}=True), or use \textbf{send once} for a one-shot burst when \textbf{active} is False (see in-app hint).
+
+\textbf{Where to connect.} To the \textbf{trigger} input on noise source, image point sampler, histogram, etc.; often the timer feeds it, but any suitable output can (see timer \& trigger section).
+
+\textbf{Parameters} (labels match the English UI / \texttt{i18n.py}).
+\begin{itemize}
+  \item \textbf{frequency (Hz)}---ticks per second when \textbf{active} is on; higher wakes downstream more often.
+  \item \textbf{pulses per tick}---how many pulses each tick emits.
+  \item \textbf{send once}---one-shot burst; flag usually clears after send.
+  \item \textbf{active}---when on, periodic ticks at \textbf{frequency (Hz)}; when off, use \textbf{send once} for manual bursts.
+\end{itemize}
+
+\subsection{Noise source}
+
+\textbf{One-liner.} Random points ``on demand.''
+
+\textbf{Details.} Each trigger creates a batch of points with random coordinates; default color white.
+
+\textbf{Parameters} (English UI labels).
+\begin{itemize}
+  \item \textbf{batch size}---points per batch; larger is heavier downstream.
+  \item \textbf{point dimension k}---numbers per point; color needs room for RGB columns.
+  \item \textbf{noise type}---\emph{normal distribution} or \emph{uniform distribution}.
+  \item \textbf{mu (center / mean)}---where the cloud is shifted.
+  \item \textbf{sigma (scale / half-width)}---how wide the cloud is.
+\end{itemize}
+
+\subsection{Image point sampler}
+
+\textbf{One-liner.} Turns an image into a point cloud; favours bright or opaque areas.
+
+\textbf{Details.} On trigger emits a batch; coordinates map into your world rectangle.
+
+\textbf{Image from where.} Port \texttt{image}, or from disk when \textbf{file only (ignore input image)} is enabled.
+
+\textbf{Parameters} (English UI labels).
+\begin{itemize}
+  \item \textbf{file path}---image on disk (opacity often weights importance).
+  \item \textbf{file only (ignore input image)}---use only the file and ignore the \texttt{image} port.
+  \item \textbf{batch size}---points per trigger.
+  \item \textbf{point dimension k}---width of each point row.
+  \item \textbf{x range}, \textbf{y range}---where the image maps on the plane.
+\end{itemize}
+
+\subsection{Sample on trigger}
+
+\textbf{One-liner.} ``Output the latest input when I say so.''
+
+\textbf{Parameters.} No fields---only wires.
+
+\subsection{Identity}
+
+\textbf{One-liner.} Passthrough: what enters, exits.
+
+\textbf{Why.} Clean fan-out to several branches.
+
+\subsection{Affine}
+
+\textbf{One-liner.} Moves, rotates, and scales the point cloud like one rigid sheet.
+
+\textbf{Details.} Rotation, scale, and shift in math; RGB points can be tinted.
+
+\textbf{Parameters.} \textbf{a,b,c,d,tx,ty}---numeric form (or use yellow/red/green preview handles).
+\begin{itemize}
+  \item \textbf{tint color}---hue to pull points toward (\texttt{tint\_color} in data).
+  \item \textbf{tint amount}---how strong the tint; zero leaves color alone (\texttt{color\_mix}).
+\end{itemize}
+
+\textbf{Random \texttt{a\ldots ty}.} Graph context menu---subsection~\ref{sec:random-affine-math}.
+
+\subsection{Math}
+
+\textbf{One-liner.} ``Formula'' warp: one point pattern becomes another.
+
+\textbf{Details.} Only $x$ and $y$ change; colour and other columns stay. Modes include fractal-style maps.
+
+\textbf{Parameters.}
+\begin{itemize}
+  \item \textbf{mode}---which formula.
+  \item \textbf{eps}---tiny divisor guard; leave default unless you know why.
+\end{itemize}
+
+\textbf{Random mode.} Same context-menu item; see~\ref{sec:random-affine-math}.
+
+\subsection{RandomRouter}
+
+\textbf{One-liner.} Sends the stream to random outputs.
+
+\textbf{Parameters.}
+\begin{itemize}
+  \item \textbf{output count}---pipes \texttt{out0}, \texttt{out1}\ldots; shrinking removes extra links---check the graph.
+\end{itemize}
+
+\subsection{Hist (histogram)}
+
+\textbf{One-liner.} Sprinkles points on a grid and draws a heat map of density.
+
+\textbf{Details.} Accumulates hits; on trigger sends both numeric bins and a preview-ready image.
+
+\textbf{Parameters} (underscores as in code are normal):
+\begin{itemize}
+  \item \textbf{x\_range}, \textbf{y\_range}---world rectangle split into bins (matches blue frame).
+  \item \textbf{x\_bins}, \textbf{y\_bins}---grid resolution; more cells cost more.
+  \item \textbf{decay}---fade old accumulation before each batch; at 1.0 past traces barely fade.
+  \item \textbf{reset\_on\_trigger}---after one output, clear accumulation (one-shot flag).
+\end{itemize}
+
+\subsection{Display}
+
+\textbf{One-liner.} Shows an image on the left panel and lets you place it there.
+
+\textbf{Parameters.}
+\begin{itemize}
+  \item \textbf{visible}---show or hide layer.
+  \item \textbf{a,b,c,d,tx,ty}---frame in world space (or gizmo).
+\end{itemize}
+
+\subsection{ImageProcess}
+
+\textbf{One-liner.} Photo-style tweaks: brightness, contrast, etc.
+
+\textbf{Parameters.}
+\begin{itemize}
+  \item \textbf{brightness}---overall lighter/darker; affects opacity channel too.
+  \item \textbf{contrast}---stronger light/dark separation.
+  \item \textbf{saturation}---colour vividness; alpha not ``recoloured'' separately.
+  \item \textbf{gamma}---midtone curve.
+  \item \textbf{sharpness}---slightly crisper edges.
+  \item \textbf{soft light}---gentle light overlay.
+\end{itemize}
+
+\subsection{ImageMerge}
+
+\textbf{One-liner.} Two images into one: bottom + top with opacity.
+
+\textbf{Parameters.} Shared grid ranges and resolution; two \textbf{a\ldots ty} sets for layers A and B (see gizmo).
+
+\subsection{ImageSave}
+
+\textbf{One-liner.} Writes an image when \textbf{save once} is set; then the flag resets (\texttt{node\_img\_save\_hint} in \texttt{i18n.py}).
+
+\textbf{Parameters} (English UI labels).
+\begin{itemize}
+  \item \textbf{file path}, \textbf{save once}, \textbf{format}.
+  \item \textbf{include alpha}---keep transparency in PNG, etc.
+  \item \textbf{flatten alpha on background}, \textbf{background color}---for JPEG and others without alpha.
+  \item \textbf{jpeg quality}, \textbf{png compression}.
+\end{itemize}
+
+\subsection{AlphaBrush}
+
+\textbf{One-liner.} Brush that paints or erases opacity.
+
+\textbf{Parameters} (panel names as in UI):
+\begin{itemize}
+  \item \textbf{\texttt{x\_range}}, \textbf{\texttt{y\_range}}---brush grid in world space.
+  \item \textbf{\texttt{x\_bins}}, \textbf{\texttt{y\_bins}}---grid fineness; resizing clears strokes.
+  \item \textbf{\texttt{brush\_radius\_px}}, \textbf{\texttt{brush\_strength}}---size and strength.
+  \item \textbf{\texttt{lmb\_more\_transparent}}---which mouse button erodes opacity.
+  \item \textbf{\texttt{falloff\_mode}}---soft or hard brush edge.
+\end{itemize}
+
+\subsection{PointWarp}
+
+\textbf{One-liner.} ``Bends'' space: points move with your deformation grid.
+
+\textbf{Parameters.}
+\begin{itemize}
+  \item \textbf{x/y range}---where warping applies.
+  \item \textbf{nodes x}, \textbf{nodes y}---grid density; more = finer control.
+  \item \textbf{brush radius}, \textbf{brush strength}, \textbf{brush type}, \textbf{falloff}---how you paint the warp on preview.
+\end{itemize}
+
+\section{Cheat sheet: which arrow}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{From} & \textbf{To} & \textbf{Carries} \\
+\hline
+Timer & trigger on noise, sampler, histogram & short ``now'' signal \\
+\hline
+Noise, sampler & Affine, Math, RandomRouter, PointWarp & point cloud \\
+\hline
+Affine, Math, \ldots & Histogram (points input) & point cloud \\
+\hline
+Timer & Histogram (trigger) & ``emit preview image'' signal \\
+\hline
+Histogram, processing, \ldots & Display, Merge, Save & grid image \\
+\hline
+Image (file or \texttt{image} in) & Image point sampler & new point cloud \\
+\hline
+\end{tabularx}
+\end{center}
+
+\section{Short glossary}
+
+\begin{description}
+  \item[Graph / layout]---blocks and arrows on the canvas.
+  \item[Node / block]---one machine with inputs and outputs.
+  \item[Port]---labelled socket on a block edge.
+  \item[Trigger]---``act on this signal'' input; often fed by the timer, but \textbf{any} output you wire in sends one signal per packet.
+  \item[Batch]---many points or one chunk of data at a time.
+  \item[Alpha / opacity]---how ``holey'' a cell is over layers below.
+  \item[Gizmo]---coloured handles on the preview for mouse edits.
+  \item[World / world coordinates]---shared plane for both points and image frames on preview.
+\end{description}
+
+\section{First run: step by step}
+
+\begin{enumerate}
+  \item Add \textbf{Timer}, \textbf{noise source}, \textbf{Math}, \textbf{Hist}, \textbf{Display}.
+  \item Wire: from the timer \textbf{output}, two arrows to the noise \textbf{trigger} and the histogram \textbf{trigger} (one output may feed several inputs). Then noise $\to$ Math (points); Math $\to$ histogram (points); histogram $\to$ Display (image).
+  \item Enable Timer \textbf{active}, set a modest rate (e.g.\ 5--20~Hz).
+  \item Select the histogram and drag the \textbf{blue frame} on preview---watch the binning region change.
+  \item Save the project if you want to keep accumulated histogram output.
+\end{enumerate}
+
+\ScreenshotFig[0.9]{fig-07-first-chain.png}{The same chain on the canvas: timer, noise, Math, histogram, Display, and wires.}{first-chain}
+
+Once that works, add colour processing, merge, file save, and richer chains---you now have a map of \emph{what} each block means.
+
+\end{document}
