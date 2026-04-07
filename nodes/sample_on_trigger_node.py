@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import base64
 import gzip
-import pickle
+import json
 from typing import Optional
 
 from i18n import tr
@@ -54,27 +54,27 @@ class SampleOnTriggerNode(Node):
 
     def get_save_payload(self) -> Optional[dict]:
         """
-        Сохраняет последний запомненный input через pickle+gzip+base64.
+        Сохраняет последний запомненный input через json+gzip+base64.
         """
         if self._last_input is None:
             return None
         try:
-            raw = pickle.dumps(self._last_input, protocol=pickle.HIGHEST_PROTOCOL)
+            raw = json.dumps(self._last_input, ensure_ascii=False).encode("utf-8")
             packed = gzip.compress(raw, compresslevel=3)
             b64 = base64.b64encode(packed).decode("ascii")
         except Exception:
             return None
-        return {"last_input_pickle_gz_b64": b64}
+        return {"last_input_json_gz_b64": b64}
 
     def load_save_payload(self, payload: dict) -> None:
         if not isinstance(payload, dict):
             return
-        b64 = payload.get("last_input_pickle_gz_b64")
+        b64 = payload.get("last_input_json_gz_b64")
         if b64 is None:
             return
         try:
             packed = base64.b64decode(str(b64))
             raw = gzip.decompress(packed)
-            self._last_input = pickle.loads(raw)
+            self._last_input = json.loads(raw.decode("utf-8"))
         except Exception:
             return
